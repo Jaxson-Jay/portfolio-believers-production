@@ -3161,16 +3161,52 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
       } catch (e) {}
     }
 
+    let musicDuckPaused = false;
+
     function fadeInMusic(player, targetVol) {
       clearInterval(fadeInterval);
-      player.volume = 0.02;
-      let current = 0.02;
-      const step = Math.max(0.02, targetVol / 18);
+      const startVol = Math.min(player.volume || 0.02, targetVol);
+      player.volume = Math.max(0.01, startVol);
+      let current = player.volume;
+      const step = Math.max(0.015, targetVol / 20);
       fadeInterval = setInterval(() => {
         current = Math.min(targetVol, current + step);
         player.volume = current;
         if (current >= targetVol) clearInterval(fadeInterval);
-      }, 60);
+      }, 55);
+    }
+
+    function fadeOutMusicForVideo() {
+      const player = document.getElementById('bg-music-player');
+      if (!player || !state.audio || !state.audio.bgMusic || userPausedMusic || player.paused) return;
+      musicDuckPaused = true;
+      clearInterval(fadeInterval);
+      let current = player.volume;
+      const step = Math.max(0.02, current / 14);
+      fadeInterval = setInterval(() => {
+        current = Math.max(0, current - step);
+        player.volume = current;
+        if (current <= 0.005) {
+          clearInterval(fadeInterval);
+          player.volume = 0;
+          player.pause();
+          updateAudioButtonUI(false);
+        }
+      }, 45);
+    }
+
+    function fadeInMusicAfterVideo() {
+      if (!musicDuckPaused) return;
+      musicDuckPaused = false;
+      if (userPausedMusic || !state.audio || !state.audio.bgMusic) return;
+      const player = document.getElementById('bg-music-player');
+      if (!player) return;
+      const targetVol = Math.max(0.05, Math.min(1, parseFloat(state.audio.volume) || 0.4));
+      player.volume = 0.01;
+      player.play().then(() => {
+        fadeInMusic(player, targetVol);
+        updateAudioButtonUI(true);
+      }).catch(() => {});
     }
 
     function updateAudioButtonUI(isPlaying) {
@@ -4548,6 +4584,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
         ${mv.btsLink ? `<a href="${escapeHtml(mv.btsLink)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-crimson text-white text-xs font-semibold uppercase tracking-wider">Watch Behind The Scenes &rarr;</a>` : ''}
       `;
 
+      if (embedUrl) fadeOutMusicForVideo();
       showDetailModal();
     }
 
@@ -4605,6 +4642,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
         ${extraHtml}
       `;
 
+      if (embedUrl) fadeOutMusicForVideo();
       showDetailModal();
     }
 
@@ -4620,6 +4658,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
       modal.classList.add('hidden');
       modal.classList.remove('flex', 'vault-modal-theme');
       document.getElementById('modal-body').innerHTML = '';
+      fadeInMusicAfterVideo();
       const jw = document.getElementById('jaxson-world-overlay');
       if (!jw || jw.classList.contains('hidden')) {
         document.body.style.overflow = '';
@@ -5248,14 +5287,14 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
     }
 
 
-    function assetInputVal(val) {
-      if (!val || String(val).startsWith('data:')) return './assets/';
+    function assetInputVal(val, ext = '.webp') {
+      if (!val || String(val).startsWith('data:')) return './assets/' + ext;
       return String(val);
     }
 
     function cleanAssetInput(val) {
       const s = String(val || '').trim();
-      if (!s || s === './assets/' || s === './assets' || s === 'assets/' || s === 'assets') return '';
+      if (!s || /^(\.\/)?assets\/?(\.[a-z0-9]+)?$/i.test(s)) return '';
       return s;
     }
 
@@ -5303,6 +5342,20 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
           showToast('File drop failed — please click Choose File.');
         }
       });
+
+      // Auto-place cursor between ./assets/ and .webp/.mp4/.mp3 when clicking empty template
+      const placeCursorInMiddle = (e) => {
+        const inp = e.target;
+        if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'text') return;
+        const v = inp.value || '';
+        if (/^\.\/assets\/\.[a-z0-9]+$/i.test(v)) {
+          setTimeout(() => {
+            try { inp.setSelectionRange(9, 9); } catch (err) {}
+          }, 0);
+        }
+      };
+      drawerBody.addEventListener('focusin', placeCursorInMiddle);
+      drawerBody.addEventListener('click', placeCursorInMiddle);
     }
 
     function renderCmsTabContent() {
@@ -5328,7 +5381,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <input type="file" accept="image/*" onchange="handleProfileImageUpload(this, 'heroPortrait', false)" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crimson file:text-white file:font-semibold cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
               </div>
-              <input type="text" id="cms-heroPortrait-url" value="${escapeHtml(assetInputVal(p.heroPortrait))}" placeholder="./assets/hero-portrait.png or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
+              <input type="text" id="cms-heroPortrait-url" value="${escapeHtml(assetInputVal(p.heroPortrait))}" placeholder="./assets/hero-portrait.webp" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
 
               <!-- Portrait Size / Scale Slider -->
               <div class="pt-2 border-t border-borderDark space-y-1.5">
@@ -5375,7 +5428,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <input type="file" accept="audio/*" onchange="handleBgMusicUpload(this)" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crimson file:text-white file:font-semibold cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
               </div>
-              <input type="text" id="cms-bgMusic-url" value="${escapeHtml(assetInputVal(a.bgMusic))}" placeholder="./assets/jaxson-music.mp3 or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
+              <input type="text" id="cms-bgMusic-url" value="${escapeHtml(assetInputVal(a.bgMusic, '.mp3'))}" placeholder="./assets/jaxson-music.mp3 or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
               ${a.bgMusic ? `<p class="text-[11px] text-emerald-400 font-medium truncate">✓ Loaded: ${escapeHtml(a.bgMusicName || 'Custom Audio Track')}</p>` : ''}
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="setBgMusicUrl()" class="px-3 py-1.5 rounded-lg bg-graphite hover:bg-crimson text-xs font-semibold cursor-pointer">Apply Audio URL</button>
@@ -5404,7 +5457,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <input type="file" accept="image/*" onchange="handleProfileImageUpload(this, 'companyLogo', true)" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crimson file:text-white file:font-semibold cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
               </div>
-              <input type="text" id="cms-companyLogo-url" value="${escapeHtml(assetInputVal(p.companyLogo))}" placeholder="./assets/logo.png or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
+              <input type="text" id="cms-companyLogo-url" value="${escapeHtml(assetInputVal(p.companyLogo))}" placeholder="./assets/logo.webp" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
               <div class="flex gap-2">
                 <button type="button" onclick="setProfileImageUrl('companyLogo', 'cms-companyLogo-url')" class="px-3 py-1.5 rounded-lg bg-graphite hover:bg-crimson text-xs font-semibold cursor-pointer">Apply URL</button>
                 ${p.companyLogo ? `<button type="button" onclick="clearProfileImage('companyLogo')" class="px-3 py-1.5 rounded-lg bg-obsidian border border-borderDark text-xs text-muted hover:text-crimson cursor-pointer">Remove</button>` : ''}
@@ -5418,7 +5471,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <input type="file" accept="image/*" onchange="handleProfileImageUpload(this, 'aboutPortrait', false)" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crimson file:text-white file:font-semibold cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
               </div>
-              <input type="text" id="cms-aboutPortrait-url" value="${escapeHtml(assetInputVal(p.aboutPortrait))}" placeholder="./assets/about.jpg or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
+              <input type="text" id="cms-aboutPortrait-url" value="${escapeHtml(assetInputVal(p.aboutPortrait))}" placeholder="./assets/about.webp" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
               <div class="flex gap-2">
                 <button type="button" onclick="setProfileImageUrl('aboutPortrait', 'cms-aboutPortrait-url')" class="px-3 py-1.5 rounded-lg bg-graphite hover:bg-crimson text-xs font-semibold cursor-pointer">Apply URL</button>
                 ${p.aboutPortrait ? `<button type="button" onclick="clearProfileImage('aboutPortrait')" class="px-3 py-1.5 rounded-lg bg-obsidian border border-borderDark text-xs text-muted hover:text-crimson cursor-pointer">Remove</button>` : ''}
@@ -5446,7 +5499,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <input type="file" accept="video/mp4,video/webm,video/*" onchange="handleBelieversVideoUpload(this)" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-crimson file:text-white file:font-semibold cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
               </div>
-              <input type="text" id="cms-bp-video-url" value="${escapeHtml(assetInputVal(p.believersVideo))}" placeholder="./assets/believers-bg.mp4 or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
+              <input type="text" id="cms-bp-video-url" value="${escapeHtml(assetInputVal(p.believersVideo, '.mp4'))}" placeholder="./assets/believers-bg.mp4 or URL..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
               ${p.believersVideo ? `<p class="text-[11px] text-emerald-400 font-medium truncate">✓ Active BG Video: ${escapeHtml(p.believersVideoName || 'Direct Video')}</p>` : ''}
 
               <!-- Opacity Control Slider -->
@@ -5490,12 +5543,12 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                       <div class="cms-drop-zone space-y-1.5">
                         <label class="block text-[10px] text-muted">BEFORE (Drop or Pick) ${s.before ? (isVideoMediaUrl(s.before) ? '🎬 ✓' : '🖼️ ✓') : ''}</label>
                         <input type="file" accept="image/*,video/mp4,video/webm,video/*" onchange="uploadComparisonSlideImg(this, 'vfx', ${idx}, 'before')" class="block w-full text-[10px] text-muted file:mr-1.5 file:py-1 file:px-2 file:rounded file:border-0 file:bg-graphite file:text-white cursor-pointer" />
-                        <input type="text" value="${escapeHtml(assetInputVal(s.before))}" onchange="setComparisonSlideUrl('vfx', ${idx}, 'before', this.value)" placeholder="./assets/vfx-before.png" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
+                        <input type="text" value="${escapeHtml(assetInputVal(s.before))}" onchange="setComparisonSlideUrl('vfx', ${idx}, 'before', this.value)" placeholder="./assets/vfx-before.webp" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
                       </div>
                       <div class="cms-drop-zone space-y-1.5">
                         <label class="block text-[10px] text-muted">AFTER (Drop or Pick) ${s.after ? (isVideoMediaUrl(s.after) ? '🎬 ✓' : '🖼️ ✓') : ''}</label>
                         <input type="file" accept="image/*,video/mp4,video/webm,video/*" onchange="uploadComparisonSlideImg(this, 'vfx', ${idx}, 'after')" class="block w-full text-[10px] text-muted file:mr-1.5 file:py-1 file:px-2 file:rounded file:border-0 file:bg-crimson file:text-white cursor-pointer" />
-                        <input type="text" value="${escapeHtml(assetInputVal(s.after))}" onchange="setComparisonSlideUrl('vfx', ${idx}, 'after', this.value)" placeholder="./assets/vfx-after.png" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
+                        <input type="text" value="${escapeHtml(assetInputVal(s.after))}" onchange="setComparisonSlideUrl('vfx', ${idx}, 'after', this.value)" placeholder="./assets/vfx-after.webp" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
                       </div>
                     </div>
                   </div>
@@ -5520,12 +5573,12 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                       <div class="cms-drop-zone space-y-1.5">
                         <label class="block text-[10px] text-muted">BEFORE (Drop or Pick) ${s.before ? (isVideoMediaUrl(s.before) ? '🎬 ✓' : '🖼️ ✓') : ''}</label>
                         <input type="file" accept="image/*,video/mp4,video/webm,video/*" onchange="uploadComparisonSlideImg(this, 'grade', ${idx}, 'before')" class="block w-full text-[10px] text-muted file:mr-1.5 file:py-1 file:px-2 file:rounded file:border-0 file:bg-graphite file:text-white cursor-pointer" />
-                        <input type="text" value="${escapeHtml(assetInputVal(s.before))}" onchange="setComparisonSlideUrl('grade', ${idx}, 'before', this.value)" placeholder="./assets/grade-before.png" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
+                        <input type="text" value="${escapeHtml(assetInputVal(s.before))}" onchange="setComparisonSlideUrl('grade', ${idx}, 'before', this.value)" placeholder="./assets/grade-before.webp" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
                       </div>
                       <div class="cms-drop-zone space-y-1.5">
                         <label class="block text-[10px] text-muted">AFTER (Drop or Pick) ${s.after ? (isVideoMediaUrl(s.after) ? '🎬 ✓' : '🖼️ ✓') : ''}</label>
                         <input type="file" accept="image/*,video/mp4,video/webm,video/*" onchange="uploadComparisonSlideImg(this, 'grade', ${idx}, 'after')" class="block w-full text-[10px] text-muted file:mr-1.5 file:py-1 file:px-2 file:rounded file:border-0 file:bg-crimson file:text-white cursor-pointer" />
-                        <input type="text" value="${escapeHtml(assetInputVal(s.after))}" onchange="setComparisonSlideUrl('grade', ${idx}, 'after', this.value)" placeholder="./assets/grade-after.png" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
+                        <input type="text" value="${escapeHtml(assetInputVal(s.after))}" onchange="setComparisonSlideUrl('grade', ${idx}, 'after', this.value)" placeholder="./assets/grade-after.webp" class="w-full px-2 py-1 rounded bg-charcoal border border-borderDark text-[10px] text-white" />
                       </div>
                     </div>
                   </div>
@@ -5575,7 +5628,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <label class="block text-[11px] text-white/80">&#8682; Drag &amp; Drop Poster / Choose File ${editMv && editMv.thumbnail ? '(or keep current)' : ''}</label>
                 <input id="mv-thumb-file" type="file" accept="image/*" class="block w-full text-[11px] text-muted file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-graphite file:text-white cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
-                <input id="mv-thumb" type="text" value="${escapeHtml(assetInputVal(editMv ? editMv.thumbnail : ''))}" placeholder="./assets/poster.jpg or URL..." class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
+                <input id="mv-thumb" type="text" value="${escapeHtml(assetInputVal(editMv ? editMv.thumbnail : ''))}" placeholder="./assets/poster.webp" class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
               </div>
               <input id="mv-bts" type="url" value="${escapeHtml(editMv ? editMv.btsLink : '')}" placeholder="Optional BTS Link" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
 
@@ -5657,7 +5710,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <label class="block text-[11px] text-white/80">&#8682; Drag &amp; Drop Thumbnail / Choose File ${editItem && editItem.thumbnail ? '(or keep current)' : ''}</label>
                 <input id="proj-thumb-file" type="file" accept="image/*" class="block w-full text-[11px] text-muted file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-graphite file:text-white cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
-                <input id="proj-thumb" type="text" value="${escapeHtml(assetInputVal(editItem ? editItem.thumbnail : ''))}" placeholder="./assets/project-thumb.jpg or URL..." class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
+                <input id="proj-thumb" type="text" value="${escapeHtml(assetInputVal(editItem ? editItem.thumbnail : ''))}" placeholder="./assets/project-thumb.webp" class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
               </div>
               <input id="proj-video" type="url" value="${escapeHtml(editItem ? (editItem.videoUrl || '') : '')}" placeholder="YouTube / Demo Video URL (optional)" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
               <input id="proj-short" value="${escapeHtml(editItem ? (editItem.shortDesc || '') : '')}" placeholder="Short Card Line (e.g. Bandeya — Edens Band)" class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white" />
@@ -5710,7 +5763,7 @@ Additional Crew: Amit Choudhary, Nitin Saini | Lights: Jain Light &amp; Sound (K
                 <label class="block text-[11px] text-white/80">&#8682; Drag &amp; Drop Photo / Sketch ${editItem && editItem.thumbnail ? '(or keep current)' : ''}</label>
                 <input id="vault-thumb-file" type="file" accept="image/*" class="block w-full text-[11px] text-muted file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-crimson file:text-white cursor-pointer" />
                 <p class="drop-status-msg hidden text-[10px] text-emerald-400 font-medium"></p>
-                <input id="vault-thumb" type="text" value="${escapeHtml(assetInputVal(editItem ? editItem.thumbnail : ''))}" placeholder="./assets/bts-photo.jpg or URL..." class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
+                <input id="vault-thumb" type="text" value="${escapeHtml(assetInputVal(editItem ? editItem.thumbnail : ''))}" placeholder="./assets/bts-photo.webp" class="w-full px-2.5 py-1.5 rounded bg-charcoal border border-borderDark text-xs text-white" />
               </div>
               <textarea id="vault-caption" rows="3" placeholder="Story, memory, or technical note..." class="w-full px-3 py-2 rounded-lg bg-obsidian border border-borderDark text-xs text-white">${escapeHtml(editItem ? (editItem.caption || '') : '')}</textarea>
               <button type="submit" class="w-full py-2.5 rounded-xl bg-crimson hover:bg-cinemaRed text-white text-xs font-semibold uppercase tracking-widest cursor-pointer">${editItem ? 'Save Changes' : 'Add to Vault'}</button>
